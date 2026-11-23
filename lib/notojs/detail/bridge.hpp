@@ -18,7 +18,11 @@ struct Content : Object
 
     static JSClassID cid;
     static JSClassDef def;
-    static thread_local std::unordered_map<JSClassID, std::function<Impl(void*)>> upcast;
+    static auto &upcast()
+    {
+        static thread_local std::unordered_map<JSClassID, std::function<Impl(void*)>> value;
+        return value;
+    }
 
     static void init();
     static void init(JSRuntime *);
@@ -45,9 +49,6 @@ JSClassID Content<Impl>::cid;
 
 template<typename Impl>
 thread_local JSValue Content<Impl>::proto = JS_UNDEFINED;
-
-template<typename Impl>
-thread_local std::unordered_map<JSClassID, std::function<Impl(void*)>> Content<Impl>::upcast;
 
 template<typename Impl>
 JSClassDef Content<Impl>::def = {

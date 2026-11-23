@@ -255,7 +255,7 @@ struct getter<f> : std::true_type
         }
         else if(JSClassID const cid = JS_GetClassID(self); T::cid == cid)
             return (reinterpret_cast<T const *>(JS_GetOpaque(self, T::cid))->*f)(ctx);
-        else if(auto it = T::upcast.find(cid); it != std::end(T::upcast))
+        else if(auto it = T::upcast().find(cid); it != std::end(T::upcast()))
             return (it->second(JS_GetOpaque(self, cid)).*f)(ctx);
         return JS_ThrowTypeError(ctx, "%s: getter invoked on a wrong type", T::name());
     }
@@ -273,7 +273,7 @@ struct getter<f> : std::true_type
         }
         else if(JSClassID const cid = JS_GetClassID(self); T::cid == cid)
             return (reinterpret_cast<T*>(JS_GetOpaque(self, T::cid))->*f)(ctx, self);
-        else if(auto it = T::upcast.find(cid); it != std::end(T::upcast))
+        else if(auto it = T::upcast().find(cid); it != std::end(T::upcast()))
             return (it->second(JS_GetOpaque(self, cid)).*f)(ctx, self);
         return JS_ThrowTypeError(ctx, "%s: getter invoked on a wrong type", T::name());
     }
@@ -286,7 +286,7 @@ struct getter<f> : std::bool_constant<has_constructor<T>::value>
     {
         if(JSClassID const cid = JS_GetClassID(self); T::cid == cid)
             return f(*reinterpret_cast<T*>(JS_GetOpaque(self, T::cid)), ctx);
-        else if(auto it = T::upcast.find(cid); it != std::end(T::upcast))
+        else if(auto it = T::upcast().find(cid); it != std::end(T::upcast()))
             return f(it->second(JS_GetOpaque(self, cid)), ctx);
         return JS_ThrowTypeError(ctx, "%s: getter invoked on a wrong type", T::name());
     }
@@ -299,7 +299,7 @@ struct getter<f> : std::bool_constant<has_constructor<T>::value>
     {
         if(JSClassID const cid = JS_GetClassID(self); T::cid == cid)
             return f(*reinterpret_cast<T*>(JS_GetOpaque(self, T::cid)), ctx, self);
-        else if(auto it = T::upcast.find(cid); it != std::end(T::upcast))
+        else if(auto it = T::upcast().find(cid); it != std::end(T::upcast()))
             return f(it->second(JS_GetOpaque(self, cid)), ctx, self);
         return JS_ThrowTypeError(ctx, "%s: getter invoked on a wrong type", T::name());
     }
@@ -324,7 +324,7 @@ struct setter<f> : std::disjunction<std::is_same<void, R>, std::is_same<JSValue,
         if constexpr (!has_constructor<T>::value)
             return T::cid == cid;
         else
-            return T::cid == cid || T::upcast.find(cid) != std::end(T::upcast);
+            return T::cid == cid || T::upcast().find(cid) != std::end(T::upcast());
     }
 
     BOOST_FORCEINLINE static auto valid(JSContext *ctx, JSValue &arg)
@@ -347,7 +347,7 @@ struct setter<f> : std::disjunction<std::is_same<void, R>, std::is_same<JSValue,
             }
             else if(JSClassID const cid = JS_GetClassID(self); T::cid == cid)
                 return f(*reinterpret_cast<T*>(JS_GetOpaque(self, T::cid)), ctx, std::decay_t<V>(ctx, v));
-            else if(auto it = T::upcast.find(cid); it != std::end(T::upcast))
+            else if(auto it = T::upcast().find(cid); it != std::end(T::upcast()))
             {
                 T value = it->second(JS_GetOpaque(self, cid));
                 return f(value, ctx, std::decay_t<V>(ctx, v));
@@ -365,7 +365,7 @@ struct setter<f> : std::disjunction<std::is_same<void, R>, std::is_same<JSValue,
             }
             else if(JSClassID const cid = JS_GetClassID(self); T::cid == cid)
                 f(*reinterpret_cast<T*>(JS_GetOpaque(self, T::cid)), ctx, std::decay_t<V>(ctx, v));
-            else if(auto it = T::upcast.find(cid); it != std::end(T::upcast))
+            else if(auto it = T::upcast().find(cid); it != std::end(T::upcast()))
             {
                 T value = it->second(JS_GetOpaque(self, cid));
                 f(value, ctx, std::decay_t<V>(ctx, v));
@@ -605,7 +605,7 @@ struct function<f> : std::bool_constant<has_constructor<O>::value>
     BOOST_FORCEINLINE static bool check(JSContext *ctx, JSValue self, int argc, JSValue *argv)
     {
         JSClassID const cid = JS_GetClassID(self);
-        return (O::cid == cid || O::upcast.find(cid) != std::end(O::upcast))
+        return (O::cid == cid || O::upcast().find(cid) != std::end(O::upcast()))
             && function_args<Args...>::check(ctx, argc, argv);
     }
 
@@ -618,7 +618,7 @@ struct function<f> : std::bool_constant<has_constructor<O>::value>
         }
         else
         {
-            O value = O::upcast.find(cid)->second(JS_GetOpaque(self, cid));
+            O value = O::upcast().find(cid)->second(JS_GetOpaque(self, cid));
             return function_args<Args...>::template invoke<f>(ctx, argc, argv, value, ctx);
         }
     }
@@ -635,7 +635,7 @@ struct function<f> : std::true_type
         if constexpr (!has_constructor<O>::value)
             return O::cid == cid && function_args<Args...>::check(ctx, argc, argv);
         else
-            return (O::cid == cid || O::upcast.find(cid) != std::end(O::upcast))
+            return (O::cid == cid || O::upcast().find(cid) != std::end(O::upcast()))
                 && function_args<Args...>::check(ctx, argc, argv);
     }
 
@@ -646,7 +646,7 @@ struct function<f> : std::true_type
         else if(JSClassID const cid = JS_GetClassID(self); O::cid == cid)
             return function_args<Args...>::template invoke<f>(ctx, argc, argv, *reinterpret_cast<O*>(JS_GetOpaque(self, cid)), ctx);
         else
-            return function_args<Args...>::template invoke<f>(ctx, argc, argv, O::upcast.find(cid)->second(JS_GetOpaque(self, cid)), ctx);
+            return function_args<Args...>::template invoke<f>(ctx, argc, argv, O::upcast().find(cid)->second(JS_GetOpaque(self, cid)), ctx);
     }
 };
 
@@ -661,7 +661,7 @@ struct function<f> : std::true_type
         if constexpr (!has_constructor<O>::value)
             return O::cid == cid && function_args<Args...>::check(ctx, argc, argv);
         else
-            return (O::cid == cid || O::upcast.find(cid) != std::end(O::upcast))
+            return (O::cid == cid || O::upcast().find(cid) != std::end(O::upcast()))
                 && function_args<Args...>::check(ctx, argc, argv);
     }
 
@@ -672,7 +672,7 @@ struct function<f> : std::true_type
         else if(JSClassID const cid = JS_GetClassID(self); O::cid == cid)
             return function_args<Args...>::template invoke<f>(ctx, argc, argv, *reinterpret_cast<O const *>(JS_GetOpaque(self, cid)), ctx);
         else
-            return function_args<Args...>::template invoke<f>(ctx, argc, argv, O::upcast.find(cid)->second(JS_GetOpaque(self, cid)), ctx);
+            return function_args<Args...>::template invoke<f>(ctx, argc, argv, O::upcast().find(cid)->second(JS_GetOpaque(self, cid)), ctx);
     }
 };
 
@@ -684,7 +684,7 @@ struct function<f> : std::bool_constant<has_constructor<O>::value>
     BOOST_FORCEINLINE static bool check(JSContext *ctx, JSValue self, int argc, JSValue *argv)
     {
         JSClassID const cid = JS_GetClassID(self);
-        return (O::cid == cid || O::upcast.find(cid) != std::end(O::upcast)) && argc == sizeof...(Args) && detail::check<Args...>(ctx, argv, std::make_index_sequence<sizeof ...(Args)>{});
+        return (O::cid == cid || O::upcast().find(cid) != std::end(O::upcast())) && argc == sizeof...(Args) && detail::check<Args...>(ctx, argv, std::make_index_sequence<sizeof ...(Args)>{});
     }
 
     inline static JSValue invoke(JSContext *ctx, JSValue self, int argc, JSValue *argv)
@@ -699,7 +699,7 @@ private:
         if(JSClassID const cid = JS_GetClassID(self); O::cid == cid)
             return (reinterpret_cast<O*>(JS_GetOpaque(self, cid))->*f)(self, ctx, Args(ctx, argv[Is])...);
         else
-            return (O::upcast.find(cid)->second(JS_GetOpaque(self, cid)).*f)(self, ctx, Args(ctx, argv[Is])...);
+            return (O::upcast().find(cid)->second(JS_GetOpaque(self, cid)).*f)(self, ctx, Args(ctx, argv[Is])...);
     }
 };
 
@@ -711,7 +711,7 @@ struct function<f> : std::bool_constant<has_constructor<O>::value>
     BOOST_FORCEINLINE static bool check(JSContext *ctx, JSValue self, int argc, JSValue *argv)
     {
         JSClassID const cid = JS_GetClassID(self);
-        return (O::cid == cid || O::upcast.find(cid) != std::end(O::upcast)) && argc == sizeof...(Args) && detail::check<Args...>(ctx, argv, std::make_index_sequence<sizeof ...(Args)>{});
+        return (O::cid == cid || O::upcast().find(cid) != std::end(O::upcast())) && argc == sizeof...(Args) && detail::check<Args...>(ctx, argv, std::make_index_sequence<sizeof ...(Args)>{});
     }
 
     inline static JSValue invoke(JSContext *ctx, JSValue self, int argc, JSValue *argv)
@@ -726,7 +726,7 @@ private:
         if(JSClassID const cid = JS_GetClassID(self); O::cid == cid)
             return (reinterpret_cast<O const *>(JS_GetOpaque(self, O::cid))->*f)(self, ctx, Args(ctx, argv[Is])...);
         else
-            return (O::upcast.find(cid)->second(JS_GetOpaque(self, cid)).*f)(self, ctx, Args(ctx, argv[Is])...);
+            return (O::upcast().find(cid)->second(JS_GetOpaque(self, cid)).*f)(self, ctx, Args(ctx, argv[Is])...);
     }
 };
 
@@ -1832,7 +1832,7 @@ struct Implements<Head, Tail...>
     template<typename U>
     static constexpr void register_upcast()
     {
-        if(!Head::Ifac::Base::upcast.count(U::cid)) Head::Ifac::Base::upcast[U::cid] = [](JSContext *ctx, JSValue value) -> void * {
+        if(!Head::Ifac::Base::upcast().count(U::cid)) Head::Ifac::Base::upcast()[U::cid] = [](JSContext *ctx, JSValue value) -> void * {
             if constexpr (std::is_base_of_v<Object, U>)
                 return new Head{ctx, value};
             else
@@ -2045,7 +2045,7 @@ public:
     BOOST_FORCEINLINE static bool check(JSContext *ctx, JSValue *value)
     {
         JSClassID const cid = JS_GetClassID(*value);
-        return Base::cid == cid || Base::upcast.find(cid) != std::end(Base::upcast);
+        return Base::cid == cid || Base::upcast().find(cid) != std::end(Base::upcast());
     }
     static constexpr bool valid(JSContext *ctx, JSValue *value, std::string &message)
     {
@@ -2089,12 +2089,16 @@ public:
 
     static JSClassID cid;
     static JSClassDef def;
-    static thread_local std::unordered_map<JSClassID, std::function<Impl(void*)>> upcast;
+    static auto &upcast()
+    {
+        static thread_local std::unordered_map<JSClassID, std::function<Impl(void*)>> value;
+        return value;
+    }
 
     template<typename U>
     BOOST_FORCEINLINE static void register_upcast()
     {
-        upcast[U::cid] = [](void *ptr) -> Impl {
+        upcast()[U::cid] = [](void *ptr) -> Impl {
             return Impl(std::ref(static_cast<Wrapped &>(reinterpret_cast<U*>(ptr)->ref())));
         };
         Impl::impl::template register_upcast<U>();
@@ -2162,7 +2166,7 @@ protected:
         if(JSClassID const cid = JS_GetClassID(self); Base::cid == cid)
             return reinterpret_cast<Impl*>(JS_GetOpaque(self, cid))->ref();
         else
-            return upcast.find(cid)->second(JS_GetOpaque(self, cid)).ref();
+            return upcast().find(cid)->second(JS_GetOpaque(self, cid)).ref();
     }
     BOOST_FORCEINLINE Base *release()
     {
@@ -2231,9 +2235,6 @@ JSClassID Interface<Impl, Native_, Extends_>::cid;
 
 template<typename Impl, typename Native_, typename Extends_>
 thread_local JSValue Interface<Impl, Native_, Extends_>::proto = JS_UNDEFINED;;
-
-template<typename Impl, typename Native_, typename Extends_>
-thread_local std::unordered_map<JSClassID, std::function<Impl(void*)>> Interface<Impl, Native_, Extends_>::upcast;
 
 template<typename Impl, typename Native_, typename Extends_>
 JSClassDef Interface<Impl, Native_, Extends_>::def = {
@@ -2589,7 +2590,7 @@ public:
     Interface() = delete;
     BOOST_FORCEINLINE Interface(JSContext *ctx, JSValue val)
     {
-        ptr = upcast[JS_GetClassID(val)](ctx, val);
+        ptr = upcast()[JS_GetClassID(val)](ctx, val);
     }
 
     BOOST_FORCEINLINE Interface(Interface const &other) = delete;
@@ -2611,7 +2612,7 @@ public:
     {
         if(!JS_IsObject(*value)) return false;
         JSClassID const cid = JS_GetClassID(*value);
-        return upcast.find(cid) != std::end(upcast);
+        return upcast().find(cid) != std::end(upcast());
     }
 
     static constexpr bool valid(JSContext *ctx, JSValue *value, std::string &message)
@@ -2624,13 +2625,14 @@ public:
         static_assert(std::has_virtual_destructor_v<typename If::Methods>);
         delete reinterpret_cast<typename If::Methods *>(ptr);
     }
-    static std::unordered_map<JSClassID, std::function<void*(JSContext*, JSValue)>> upcast;
+    static auto &upcast()
+    {
+        static thread_local std::unordered_map<JSClassID, std::function<void*(JSContext*, JSValue)>> value;
+        return value;
+    }
 private:
     void *ptr{nullptr};
 };
-
-template<typename If>
-std::unordered_map<JSClassID, std::function<void*(JSContext*, JSValue)>> Interface<If, void, void>::upcast;
 
 template<typename Impl>
 class Exception
