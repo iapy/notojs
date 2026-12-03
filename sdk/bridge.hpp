@@ -2694,6 +2694,10 @@ void Exception<Impl>::init(JSRuntime *rt)
 template<typename Impl>
 void Exception<Impl>::init(JSContext *ctx, JSValue glob)
 {
+#ifndef NOTOJS_INTERNAL_MODULE
+    init();
+    init(JS_GetRuntime(ctx));
+#endif
     JS_SetPropertyStr(ctx, glob, name(), make(ctx));
 }
 
