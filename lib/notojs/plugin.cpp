@@ -296,7 +296,7 @@ bool IPlugin::updated(std::string const &)
     return false;
 }
 
-std::uint32_t IPlugin::cid{0};
+thread_local std::uint32_t IPlugin::cid{0};
 
 JSModuleDef *IPlugin::def_module(JSContext *ctx, char const *name, JSInit fn)
 {

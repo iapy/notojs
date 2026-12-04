@@ -18,6 +18,7 @@ class IContext
 public:
     virtual void set_context(JSContext *, JSValue &);
     virtual void get_context(JSContext *, JSValue);
+    virtual ~IContext() {}
 };
 
 class IHost
@@ -72,7 +73,7 @@ protected:
     friend class Plugin;
 
 private:
-    static std::uint32_t cid;
+    static thread_local std::uint32_t cid;
 };
 
 } // namespace notojs
