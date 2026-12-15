@@ -2115,6 +2115,7 @@ public:
     static void alias(JSContext *, JSModuleDef *, const char * = nullptr);
 
     static char const *name();
+    static bool is_ctor(JSContext *ctx, JSValue);
 
     template<typename Im, typename If>
     struct I : If::Methods
@@ -2391,6 +2392,13 @@ void Interface<Impl, Native_, Extends_>::alias(JSContext *ctx, JSModuleDef *glob
     JS_SetModuleExport(ctx, glob, name ? name : Interface<Impl, Native_, Extends_>::name(), JS_GetPropertyStr(ctx, proto, "constructor"));
 }
 
+template<typename Impl, typename Native_, typename Extends_>
+bool Interface<Impl, Native_, Extends_>::is_ctor(JSContext *ctx, JSValue self)
+{
+    bridge::Strong<void> ctor{ctx, JS_GetPropertyStr(ctx, proto, "constructor"), false};
+    return JS_VALUE_GET_PTR(self) == JS_VALUE_GET_PTR(static_cast<JSValue>(ctor));
+}
+
 template<typename Impl>
 class Interface<Impl, Object, void> : public Object
 {
@@ -2420,7 +2428,7 @@ public:
 
     static char const *name();
     static JSValue ctor(JSContext *ctx, Object *o = nullptr);
-    static bool ctor(JSContext *ctx, JSValue);
+    static bool is_ctor(JSContext *ctx, JSValue);
 
     template<typename Im, typename If>
     struct I : If::Methods
@@ -2575,7 +2583,7 @@ JSValue Interface<Impl, Object, void>::ctor(JSContext *ctx, JSValueConst, int ar
 }
 
 template<typename Impl>
-bool Interface<Impl, Object, void>::ctor(JSContext *ctx, JSValue self)
+bool Interface<Impl, Object, void>::is_ctor(JSContext *ctx, JSValue self)
 {
     bridge::Strong<void> ctor{ctx, JS_GetPropertyStr(ctx, proto, "constructor"), false};
     return JS_VALUE_GET_PTR(self) == JS_VALUE_GET_PTR(static_cast<JSValue>(ctor));

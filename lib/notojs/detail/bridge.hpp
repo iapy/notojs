@@ -34,7 +34,7 @@ struct Content : Object
     static JSValue ctor(JSContext *);
     static JSValue data(JSContext *, JSValue data, bool json = true);
 
-    static bool ctor(JSContext *ctx, JSValue);
+    static bool is_ctor(JSContext *ctx, JSValue);
 
 private:
     Content() = delete;
@@ -147,7 +147,7 @@ JSValue Content<Impl>::ctor(JSContext *ctx)
 }
 
 template<typename Impl>
-bool Content<Impl>::ctor(JSContext *ctx, JSValue self)
+bool Content<Impl>::is_ctor(JSContext *ctx, JSValue self)
 {
     bridge::Strong<void> ctor{ctx, JS_GetPropertyStr(ctx, proto, "constructor"), false};
     return JS_VALUE_GET_PTR(self) == JS_VALUE_GET_PTR(static_cast<JSValue>(ctor));

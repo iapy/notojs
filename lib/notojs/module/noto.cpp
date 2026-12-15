@@ -349,7 +349,7 @@ struct Notebook : bridge::Interface<Notebook, Notebook_>
     {
         BOOST_FORCEINLINE static bool check(JSContext *ctx, JSValue *value)
         {
-            if(HTML::ctor(ctx, *value)) return true;
+            if(HTML::is_ctor(ctx, *value)) return true;
 
             bridge::Strong<bridge::Object> glob(ctx, JS_GetGlobalObject(ctx));
             auto json = glob.get<bridge::Object>("JSON");
@@ -402,7 +402,7 @@ struct Notebook : bridge::Interface<Notebook, Notebook_>
         }
         if(opts.get<bridge::Null>("result"))
             request.set(boost::beast::http::field::prefer, "return=minimal");
-        else if(auto v = opts.get<bridge::Value>("result"); v && HTML::ctor(ctx, *v))
+        else if(auto v = opts.get<bridge::Value>("result"); v && HTML::is_ctor(ctx, *v))
             request.set(boost::beast::http::field::accept, "text/html");
         else
             request.set(boost::beast::http::field::accept, "application/json");
@@ -428,7 +428,7 @@ struct Notebook : bridge::Interface<Notebook, Notebook_>
     JSValue load_1(JSContext *ctx, LoadOptions opts)
     {
         auto result = opts.get<bridge::Value>("result");
-        return ref().load(ctx, result && HTML::ctor(ctx, *result));
+        return ref().load(ctx, result && HTML::is_ctor(ctx, *result));
     }
 
     using load = bridge::Function<&Notebook::load_0, &Notebook::load_1>;

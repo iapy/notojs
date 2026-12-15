@@ -195,8 +195,8 @@ JSValue render_0(JSContext *ctx, bridge::String name, bridge::Lambda fn)
 
 JSValue render_1(JSContext *ctx, bridge::String name, bridge::Value regex, bridge::Lambda fn)
 {
-    if(Block::ctor(ctx, regex)) return bridge::FunctionData<&Render::spec<Block>>::bind(ctx, name, fn);
-    if(Final::ctor(ctx, regex)) return bridge::FunctionData<&Render::spec<Final>>::bind(ctx, name, fn);
+    if(Block::is_ctor(ctx, regex)) return bridge::FunctionData<&Render::spec<Block>>::bind(ctx, name, fn);
+    if(Final::is_ctor(ctx, regex)) return bridge::FunctionData<&Render::spec<Final>>::bind(ctx, name, fn);
 
     bridge::Strong<bridge::Object> glob{ctx, JS_GetGlobalObject(ctx)};
 
@@ -218,8 +218,8 @@ JSValue render_2(JSContext *ctx, bridge::Object prototype, bridge::String name, 
 
 JSValue render_3(JSContext *ctx, bridge::Object prototype, bridge::String name, bridge::Value regex, bridge::Lambda fn)
 {
-    if(Block::ctor(ctx, regex)) return bridge::FunctionData<&Render::spec_p<Block>>::bind(ctx, prototype, name, fn);
-    if(Final::ctor(ctx, regex)) return bridge::FunctionData<&Render::spec_p<Final>>::bind(ctx, prototype, name, fn);
+    if(Block::is_ctor(ctx, regex)) return bridge::FunctionData<&Render::spec_p<Block>>::bind(ctx, prototype, name, fn);
+    if(Final::is_ctor(ctx, regex)) return bridge::FunctionData<&Render::spec_p<Final>>::bind(ctx, prototype, name, fn);
 
     bridge::Strong<bridge::Object> glob{ctx, JS_GetGlobalObject(ctx)};
 
