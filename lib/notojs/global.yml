@@ -215,6 +215,18 @@ methods:
     docs: FormData.entries
     text: |-
       Returns an iterator over a snapshot of `[name, value]` pairs in insertion order.
+  forEach:
+    args:
+      -
+        - Function
+      -
+        - Function
+        - Any
+    docs: FormData.forEach
+    text: |-
+      Calls `callback(value, name, source)` in insertion order, including duplicate names.
+      The source is this `FormData` object. The optional second argument sets the callback's `this` value.
+      Returns `undefined`. Exceptions stop iteration and propagate.
   get:
     args:
       -
@@ -297,6 +309,13 @@ ctor:
   text: |-
     Creates a new `Headers` object, optionally initialized with values from `arg0`.
 methods:
+  "[Symbol.iterator]":
+    args:
+      -
+        []
+    docs: Headers.[Symbol.iterator]
+    text: |-
+      Equivalent to `entries()`. Yields `[name, value]` pairs.
   append:
     args:
       -
@@ -317,6 +336,13 @@ methods:
       Deletes a header from a `Headers` object.
 
       - `arg0` — header name
+  entries:
+    args:
+      -
+        []
+    docs: Headers.entries
+    text: |-
+      Returns a snapshot iterator over `[name, value]` pairs in the same order as `forEach()`.
   forEach:
     args:
       -
@@ -329,8 +355,8 @@ methods:
       Executes a provided function once for each key/value pair in this Headers object.
 
       - `arg0` — function to execute for each entry. This implementation invokes it with:
-        - `arg0` — name of the currently visited header entry
-        - `arg1` — value of the currently visited header
+        - `arg0` — value of the currently visited header
+        - `arg1` — name of the currently visited header entry
         - `arg2` — the `Headers` object being iterated
       - `arg1` — value to use as `this` when executing `arg0`.
   get:
@@ -399,6 +425,13 @@ properties:
     text: |-
       Indicates the total number of search parameter entries.
 methods:
+  "[Symbol.iterator]":
+    args:
+      -
+        []
+    docs: URLSearchParams.[Symbol.iterator]
+    text: |-
+      Equivalent to `entries()`. Yields `[name, value]` pairs.
   "[Symbol.toPrimitive]":
     args:
       -
@@ -431,6 +464,18 @@ methods:
     docs: URLSearchParams.entries
     text: |-
       Returns an iterator allowing iteration through all key/value pairs contained in this object in the same order as they appear in the query string.
+  forEach:
+    args:
+      -
+        - Function
+      -
+        - Function
+        - Any
+    docs: URLSearchParams.forEach
+    text: |-
+      Calls `callback(value, name, source)` in insertion order, including duplicate names.
+      The source is this `URLSearchParams` object. The optional second argument sets the callback's `this` value.
+      Returns `undefined`. Exceptions stop iteration and propagate.
   get:
     args:
       -

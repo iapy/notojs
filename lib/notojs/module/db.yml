@@ -25,6 +25,11 @@ text: |-
 impl:
   - noto::db::Handle
 properties:
+  size:
+    getter: true
+    docs: Handle.size
+    text: |-
+      Read-only number of entries in the current transaction, equal to `stat.entries`.
   stat:
     getter: true
     docs: Handle.stat
@@ -44,43 +49,88 @@ methods:
         []
     docs: Handle.[Symbol.iterator]
     text: |-
-      Returns an iterator over all entries in the current database in binary key order.
-      Each entry is a two-element array containing the key and value.
-  del:
+      Equivalent to `entries()` without bounds.
+  keys:
+    args:
+      -
+        []
+      -
+        - Array
+    docs: Handle.keys
+    text: |-
+      Returns an iterator over keys in binary key order.
+      Optional bounds `[min, max]` are inclusive. Use `null` for either open end.
+      The selected results are copied into an array immediately. The iterator
+      remains usable after the transaction closes.
+  values:
+    args:
+      -
+        []
+      -
+        - Array
+    docs: Handle.values
+    text: |-
+      Returns an iterator over values in binary key order.
+      Optional bounds `[min, max]` are inclusive. Use `null` for either open end.
+      The selected results are copied into an array immediately. The iterator
+      remains usable after the transaction closes.
+  entries:
+    args:
+      -
+        []
+      -
+        - Array
+    docs: Handle.entries
+    text: |-
+      Returns an iterator over `[key, value]` pairs in binary key order.
+      Optional bounds `[min, max]` are inclusive. Use `null` for either open end.
+      The selected results are copied into an array immediately. The iterator
+      remains usable after the transaction closes.
+  clear:
+    args:
+      -
+        []
+    docs: Handle.clear
+    text: |-
+      Removes all entries from this database and returns `undefined`.
+      The handle remains usable. Rolling back the transaction restores the entries.
+      Throws `DBException` if the transaction is read-only or closed.
+  delete:
     args:
       -
         - Number
       -
         - String
-    docs: Handle.del
+    docs: Handle.delete
     text: |-
       Removes the key/value pair associated with the given key `arg0` from the current database.
 
       Returns `true` if the entry was removed, or `false` if no entry existed.
       Throws `DBException` if invoked within a read-only transaction.
-  each:
+  forEach:
     args:
       -
         - Function
       -
+        - Function
+        - Any
+      -
         - Array
         - Function
-    docs: Handle.each
+      -
+        - Array
+        - Function
+        - Any
+    docs: Handle.forEach
     text: |-
-      Iterates over entries in the current database in binary key order.
+      Visits each entry in binary key order. Callback return values are ignored.
 
-      The callback is invoked for each entry.
+      Call `forEach(callback, thisArg?)` or `forEach(bounds, callback, thisArg?)`.
+      The callback receives `(value, key, handle)` with optional `thisArg` as its receiver.
+      Exceptions stop iteration and propagate.
 
-      - In the first form:
-        - `arg0` — callback function
-
-      - In the second form:
-        - `arg0` — key bounds
-        - `arg1` — callback function
-
-      The callback function is invoked with two arguments: the key and the value of the current entry.
       Key bounds are defined as:
-      - `[min]` — start from `min` key (no upper bound)
+      - `[min, null]` — start from `min` key (no upper bound)
       - `[min, max]` — range from `min` to `max`
       - `[null, max]` — up to `max` key (no lower bound)
 
@@ -93,7 +143,7 @@ methods:
         - String
     docs: Handle.get
     text: |-
-      Gets the value associated with given key `arg0` or `null` if key doesn't exist.
+      Returns the value for key `arg0`, or `undefined` if the key is absent.
   has:
     args:
       -
@@ -108,22 +158,25 @@ methods:
       -
         - Function
       -
+        - Function
+        - Any
+      -
         - Array
         - Function
+      -
+        - Array
+        - Function
+        - Any
     docs: Handle.map
     text: |-
-      Maps values in the current database.
+      Maps entries in binary key order. Every callback result, including `false`, is included in the array.
 
-      In the first form:
-        - `arg0` — mapping function
+      Call `map(callback, thisArg?)` or `map(bounds, callback, thisArg?)`.
+      The callback receives `(value, key, handle)` with optional `thisArg` as its receiver.
+      Exceptions stop iteration and propagate.
 
-      In the second form:
-        - `arg0` — key bounds
-        - `arg1` — mapping function
-
-      The mapper function is invoked with two arguments: the key and the value of the current entry.
       Key bounds are defined as:
-      - `[min]` — start from `min` key (no upper bound)
+      - `[min, null]` — start from `min` key (no upper bound)
       - `[min, max]` — range from `min` to `max`
       - `[null, max]` — up to `max` key (no lower bound)
 
@@ -141,8 +194,6 @@ methods:
     text: |-
       Reduces values in the current database.
 
-      The reduction function is invoked for each entry and receives the accumulator and current value.
-
       In the first form:
         - `arg0` — reducer function
         - `arg1` — initial accumulator value
@@ -152,9 +203,10 @@ methods:
         - `arg1` — reducer function
         - `arg2` — initial accumulator value
 
-      The reduction function is invoked with three arguments: current value of an accumulator, the key and the value of the current entry.
+      The reducer receives `(accumulator, value, key, handle)` in binary key order.
+      Each result, including `false`, becomes the next accumulator.
       Key bounds are defined as:
-      - `[min]` — start from `min` key (no upper bound)
+      - `[min, null]` — start from `min` key (no upper bound)
       - `[min, max]` — range from `min` to `max`
       - `[null, max]` — up to `max` key (no lower bound)
 
@@ -175,7 +227,7 @@ methods:
         - Any
     docs: Handle.set
     text: |-
-      Stores a key/value pair in the current database, replacing existing key.
+      Stores or replaces a key/value pair and returns this handle for chaining.
 
       Accepts a key (`arg0`) and a value (`arg1`):
 

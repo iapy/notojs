@@ -653,6 +653,27 @@ struct FormData : bridge::Interface<FormData, FormData_>
         return JS_UNDEFINED;
     }
 
+    JSValue each_1(JSValue self, JSContext *ctx, bridge::Lambda lambda)
+    {
+        return each_2(self, ctx, lambda, bridge::Value{ctx, JS_UNDEFINED});
+    }
+
+    JSValue each_2(JSValue self, JSContext *ctx, bridge::Lambda lambda, bridge::Value receiver)
+    {
+        // Callbacks can append or erase entries, so re-read the collection by index.
+        for(std::size_t i = 0; i < ref().entries.size(); ++i)
+        {
+            bridge::Strong<void> key{ctx, bridge::String(ctx, ref().entries[i].name), false};
+            bridge::Strong<void> val{ctx, value(ctx, ref().entries[i]), false};
+            if(JS_IsException(key) || JS_IsException(val)) return JS_EXCEPTION;
+            if(auto result = lambda(receiver, std::array<JSValue, 3>{val, key, self}); JS_IsException(result))
+                return result.release();
+        }
+        return JS_UNDEFINED;
+    }
+
+    using each = bridge::Function<&FormData::each_1, &FormData::each_2>;
+
     JSValue entries(JSContext *ctx) const
     {
         bridge::Strong<bridge::Array> array(ctx, bridge::Array{ctx});
@@ -832,6 +853,7 @@ JSCFunctionListEntry const FormData::funcs[] = {
     JS_CFUNC_DEF("append", 2, &FormData::append::invoke),
     JS_CFUNC_DEF("delete", 1, &bridge::Function<&FormData::remove>::invoke),
     JS_CFUNC_DEF("entries", 0, &bridge::Function<&FormData::entries>::invoke),
+    JS_CFUNC_DEF("forEach", 1, &FormData::each::invoke),
     JS_CFUNC_DEF("get", 1, &bridge::Function<&FormData::get>::invoke),
     JS_CFUNC_DEF("getAll", 1, &bridge::Function<&FormData::getAll>::invoke),
     JS_CFUNC_DEF("has", 1, &bridge::Function<&FormData::has>::invoke),
@@ -915,13 +937,27 @@ struct Headers : bridge::Interface<Headers, boost::beast::http::fields>
         return bridge::Iterator<Values>::make(ctx, self, std::begin(ref()), std::end(ref()));
     }
 
+    JSValue entries(JSContext *ctx) const
+    {
+        bridge::Strong<bridge::Array> array{ctx, bridge::Array{ctx}};
+        for(auto const &header : ref())
+        {
+            bridge::Strong<bridge::Array> pair{ctx, bridge::Array{ctx}};
+            pair.append(bridge::String(ctx, static_cast<std::string_view>(header.name_string())));
+            pair.append(bridge::String(ctx, static_cast<std::string_view>(header.value())));
+            array.append(pair.release());
+        }
+        bridge::Strong<bridge::Lambda> values{ctx, JS_GetPropertyStr(ctx, array, "values")};
+        return values(array).release();
+    }
+
     JSValue each_1(JSValue self, JSContext *ctx, bridge::Lambda lambda)
     {
         for(auto const &header : ref())
         {
             bridge::Strong<void> n{ctx, bridge::String(ctx, static_cast<std::string_view>(header.name_string())), false};
             bridge::Strong<void> v{ctx, bridge::String(ctx, static_cast<std::string_view>(header.value())), false};
-            if(auto result = lambda(std::array<JSValue, 3>{n, v, self}); bridge::Error::check(ctx, +result))
+            if(auto result = lambda(std::array<JSValue, 3>{v, n, self}); bridge::Error::check(ctx, +result))
                 return result.release();
         }
         return JS_UNDEFINED;
@@ -933,7 +969,7 @@ struct Headers : bridge::Interface<Headers, boost::beast::http::fields>
         {
             bridge::Strong<void> n{ctx, bridge::String(ctx, static_cast<std::string_view>(header.name_string())), false};
             bridge::Strong<void> v{ctx, bridge::String(ctx, static_cast<std::string_view>(header.value())), false};
-            if(auto result = lambda(value, std::array<JSValue, 3>{n, v, self}); bridge::Error::check(ctx, +result))
+            if(auto result = lambda(value, std::array<JSValue, 3>{v, n, self}); bridge::Error::check(ctx, +result))
                 return result.release();
         }
         return JS_UNDEFINED;
@@ -993,6 +1029,8 @@ JSCFunctionListEntry const Headers::funcs[] = {
     JS_CFUNC_DEF("values", 0, &bridge::Function<&Headers::values>::invoke),
     JS_CFUNC_DEF("append", 2, &bridge::Function<&Headers::append>::invoke),
     JS_CFUNC_DEF("delete", 1, &bridge::Function<&Headers::remove>::invoke),
+    JS_CFUNC_DEF("entries", 0, &bridge::Function<&Headers::entries>::invoke),
+    JS_CFUNC_DEF("[Symbol.iterator]", 0, &bridge::Function<&Headers::entries>::invoke),
     JS_CFUNC_DEF("forEach", 1, &each::invoke),
 
     JS_CFUNC_DEF("toJSON", 0, &bridge::Function<&Headers::toJSON>::invoke)
@@ -1059,6 +1097,27 @@ struct URLSearchParams : bridge::Interface<URLSearchParams, std::vector<std::pai
         &URLSearchParams::del_0,
         &URLSearchParams::del_1
     >;
+
+    JSValue each_1(JSValue self, JSContext *ctx, bridge::Lambda lambda)
+    {
+        return each_2(self, ctx, lambda, bridge::Value{ctx, JS_UNDEFINED});
+    }
+
+    JSValue each_2(JSValue self, JSContext *ctx, bridge::Lambda lambda, bridge::Value receiver)
+    {
+        // Callbacks can append or erase entries, so re-read the collection by index.
+        for(std::size_t i = 0; i < ref().size(); ++i)
+        {
+            bridge::Strong<void> key{ctx, bridge::String(ctx, ref()[i].first), false};
+            bridge::Strong<void> val{ctx, bridge::String(ctx, ref()[i].second), false};
+            if(JS_IsException(key) || JS_IsException(val)) return JS_EXCEPTION;
+            if(auto result = lambda(receiver, std::array<JSValue, 3>{val, key, self}); JS_IsException(result))
+                return result.release();
+        }
+        return JS_UNDEFINED;
+    }
+
+    using each = bridge::Function<&URLSearchParams::each_1, &URLSearchParams::each_2>;
 
     JSValue entries(JSContext *ctx)
     {
@@ -1191,6 +1250,7 @@ JSCFunctionListEntry const URLSearchParams::funcs[] = {
     JS_CFUNC_DEF("append", 2, &bridge::Function<&URLSearchParams::append>::invoke),
     JS_CFUNC_DEF("delete", 1, &URLSearchParams::del::invoke),
     JS_CFUNC_DEF("entries", 0, &bridge::Function<&URLSearchParams::entries>::invoke),
+    JS_CFUNC_DEF("forEach", 1, &URLSearchParams::each::invoke),
     JS_CFUNC_DEF("get", 1, &bridge::Function<&URLSearchParams::get>::invoke),
     JS_CFUNC_DEF("getAll", 1, &bridge::Function<&URLSearchParams::getAll>::invoke),
     JS_CFUNC_DEF("has", 1, &bridge::Function<&URLSearchParams::has>::invoke),
@@ -1201,6 +1261,7 @@ JSCFunctionListEntry const URLSearchParams::funcs[] = {
 
     JS_CFUNC_DEF("toJSON", 0, &bridge::Function<&URLSearchParams::toJSON>::invoke),
     JS_CFUNC_DEF("toString", 0, &bridge::Function<&URLSearchParams::toString>::invoke),
+    JS_CFUNC_DEF("[Symbol.iterator]", 0, &bridge::Function<&URLSearchParams::entries>::invoke),
     JS_CFUNC_DEF("[Symbol.toPrimitive]", 0, &bridge::Function<&URLSearchParams::toString>::invoke)
 };
 

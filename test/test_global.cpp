@@ -41,6 +41,49 @@ assert(() => !headers.has('Host'));
     BOOST_TEST(get_error() == std::nullopt);
 }
 
+BOOST_AUTO_TEST_CASE(WebCollectionIteration)
+{
+    eval(R"JS(
+import { assert, throws } from 'noto:assert';
+
+const headers = new Headers([['x-a', '42'], ['x-b', 'foo']]);
+const pairs = [...headers.entries()];
+assert(() => pairs.length === 2);
+assert(() => pairs.map(([k, v]) => k.toLowerCase() + '=' + v).sort().join(';') === 'x-a=42;x-b=foo');
+assert(() => JSON.stringify([...headers]) === JSON.stringify(pairs));
+assert(() => new Headers().entries().next().done);
+
+for(const source of [new FormData(), new URLSearchParams()]) {
+    const seen = [];
+    source.forEach(() => seen.push('unexpected'));
+    source.append('x', 'one');
+    source.append('x', 'two');
+    const result = source.forEach(function(value, name, owner) {
+        assert(() => owner === source && this === seen);
+        this.push(name + '=' + value);
+        if(value === 'one') owner.append('y', 'three');
+        return false;
+    }, seen);
+    assert(() => result === undefined && seen.join(';') === 'x=one;x=two;y=three');
+    const entries = [];
+    source.forEach((value, name) => entries.push([name, value]));
+    assert(() => JSON.stringify([...source]) === JSON.stringify(entries));
+    assert(() => JSON.stringify([...source.entries()]) === JSON.stringify(entries));
+    assert(throws(() => source.forEach(null), TypeError));
+    assert(throws(() => source.forEach(() => { throw new Error('stop'); }), Error, 'stop'));
+}
+
+const form = new FormData();
+form.append('upload', new Blob(['abc']), 'file.txt');
+const files = [];
+form.forEach((file, name) => files.push([name, file]));
+assert(() => files.length === 1 && files[0][0] === 'upload');
+assert(() => files[0][1] instanceof File && files[0][1].name === 'file.txt' && files[0][1].size === 3);
+    )JS");
+
+    BOOST_TEST(get_error() == std::nullopt);
+}
+
 BOOST_AUTO_TEST_CASE(HeadersIterator)
 {
     eval(R"JS(
@@ -60,7 +103,7 @@ assert(() => '42;foo' == values.toSorted().join(';'));
 
 var ha = new Array();
 
-headers.forEach((k, v, h) => {
+headers.forEach((v, k, h) => {
     ha.push(`${k}=${v}`);
     assert(() => h == headers);
 });
@@ -68,8 +111,11 @@ assert(() => 'X-A=42;X-B=foo' == ha.toSorted().join(';'));
 
 var hb = new Array();
 
-headers.forEach(hb.push, hb);
-assert(() => '42;X-A;X-B;foo' == hb.filter((_, i) => i % 3 - 2).toSorted().join(';'));
+headers.forEach(function(v, k, h) {
+    this.push(`${k}=${v}`);
+    assert(() => h == headers);
+}, hb);
+assert(() => 'X-A=42;X-B=foo' == hb.toSorted().join(';'));
     )JS");
 
     BOOST_TEST(get_error() == std::nullopt);

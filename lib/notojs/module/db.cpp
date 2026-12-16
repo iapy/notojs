@@ -61,6 +61,17 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
         return Base::get(value);
     }
 
+    JSValue clear(JSContext *ctx)
+    {
+        if(!ref().db) return DBException::throw_(ctx, DBException::TRANSACTION);
+        try {
+            ref().db->drop(*ref().tx, false);
+            return JS_UNDEFINED;
+        } catch(std::runtime_error const &e) {
+            return DBException::throw_(ctx, e);
+        }
+    }
+
     template<typename K>
     JSValue del_(JSContext *ctx, K k)
     {
@@ -91,7 +102,7 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
         try {
             if(lmdb::val v; ref().db->get(*ref().tx, key, v))
                 return NOTOJS_VERSION_NS::db::get(ctx, v);
-            return JS_NULL;
+            return JS_UNDEFINED;
         } catch(std::runtime_error const &e) {
             return DBException::throw_(ctx, e);
         }
@@ -125,7 +136,7 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
     >;
 
     template<typename K, typename V>
-    JSValue set_(JSContext *ctx, K k, V v)
+    JSValue set_(JSValue self, JSContext *ctx, K k, V v)
     {
         if(!ref().db) return DBException::throw_(ctx, DBException::TRANSACTION);
         lmdb::val key;
@@ -137,7 +148,7 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
         NOTOJS_VERSION_NS::db::set(val, v, va);
         try {
             ref().db->put(*ref().tx, key, val);
-            return JS_UNDEFINED;
+            return JS_DupValue(ctx, self);
         } catch(std::runtime_error const &e) {
             return DBException::throw_(ctx, e);
         }
@@ -187,7 +198,12 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
         return std::nullopt;
     }
 
-    JSValue each_0(JSContext *ctx, bridge::Lambda lambda)
+    JSValue each_0(JSValue self, JSContext *ctx, bridge::Lambda lambda)
+    {
+        return each_1(self, ctx, lambda, bridge::Value{ctx, JS_UNDEFINED});
+    }
+
+    JSValue each_1(JSValue self, JSContext *ctx, bridge::Lambda lambda, bridge::Value value)
     {
         if(!ref().db) return DBException::throw_(ctx, DBException::TRANSACTION);
         try {
@@ -196,8 +212,8 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
             if(cr.get(k, v, MDB_FIRST)) do {
                 bridge::Strong<void> jk{ctx, NOTOJS_VERSION_NS::db::get(ctx, k), false};
                 bridge::Strong<void> jv{ctx, NOTOJS_VERSION_NS::db::get(ctx, v), false};
-                if(auto r = lambda(std::array<JSValue, 2>{jk, jv});
-                    bridge::Error::check(ctx, +r) || (bridge::Boolean::check(ctx, +r) && !bridge::Boolean(ctx, r)))
+                if(auto r = lambda(value, std::array<JSValue, 3>{jv, jk, self});
+                    bridge::Error::check(ctx, +r))
                         return r.release();
             } while(cr.get(k, v, MDB_NEXT));
             return JS_UNDEFINED;
@@ -206,7 +222,12 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
         }
     }
 
-    JSValue each_1(JSContext *ctx, bridge::Array range, bridge::Lambda lambda)
+    JSValue each_2(JSValue self, JSContext *ctx, bridge::Array range, bridge::Lambda lambda)
+    {
+        return each_3(self, ctx, range, lambda, bridge::Value{ctx, JS_UNDEFINED});
+    }
+
+    JSValue each_3(JSValue self, JSContext *ctx, bridge::Array range, bridge::Lambda lambda, bridge::Value value)
     {
         if(!ref().db) return DBException::throw_(ctx, DBException::TRANSACTION);
         if(range.size() != 2) return JS_ThrowTypeError(ctx, "Expecting array of size 2");
@@ -226,8 +247,8 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
                     break;
                 bridge::Strong<void> jk{ctx, NOTOJS_VERSION_NS::db::get(ctx, k), false};
                 bridge::Strong<void> jv{ctx, NOTOJS_VERSION_NS::db::get(ctx, v), false};
-                if(auto r = lambda(std::array<JSValue, 2>{jk, jv});
-                    bridge::Error::check(ctx, +r) || (bridge::Boolean::check(ctx, +r) && !bridge::Boolean(ctx, r)))
+                if(auto r = lambda(value, std::array<JSValue, 3>{jv, jk, self});
+                    bridge::Error::check(ctx, +r))
                         return r.release();
             } while(cr.get(k, v, MDB_NEXT));
             return JS_UNDEFINED;
@@ -239,10 +260,17 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
     using each = bridge::Function
     <
         &Handle::each_0,
-        &Handle::each_1
+        &Handle::each_1,
+        &Handle::each_2,
+        &Handle::each_3
     >;
 
-    JSValue map_0(JSContext *ctx, bridge::Lambda lambda)
+    JSValue map_0(JSValue self, JSContext *ctx, bridge::Lambda lambda)
+    {
+        return map_1(self, ctx, lambda, bridge::Value{ctx, JS_UNDEFINED});
+    }
+
+    JSValue map_1(JSValue self, JSContext *ctx, bridge::Lambda lambda, bridge::Value value)
     {
         if(!ref().db) return DBException::throw_(ctx, DBException::TRANSACTION);
         try {
@@ -252,8 +280,8 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
             if(cr.get(k, v, MDB_FIRST)) do {
                 bridge::Strong<void> jk{ctx, NOTOJS_VERSION_NS::db::get(ctx, k), false};
                 bridge::Strong<void> jv{ctx, NOTOJS_VERSION_NS::db::get(ctx, v), false};
-                if(auto r = lambda(std::array<JSValue, 2>{jk, jv});
-                    bridge::Error::check(ctx, +r) || (bridge::Boolean::check(ctx, +r) && !bridge::Boolean(ctx, r)))
+                if(auto r = lambda(value, std::array<JSValue, 3>{jv, jk, self});
+                    bridge::Error::check(ctx, +r))
                         return r.release();
                 else ret.append(r.release());
             } while(cr.get(k, v, MDB_NEXT));
@@ -263,7 +291,12 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
         }
     }
 
-    JSValue map_1(JSContext *ctx, bridge::Array range, bridge::Lambda lambda)
+    JSValue map_2(JSValue self, JSContext *ctx, bridge::Array range, bridge::Lambda lambda)
+    {
+        return map_3(self, ctx, range, lambda, bridge::Value{ctx, JS_UNDEFINED});
+    }
+
+    JSValue map_3(JSValue self, JSContext *ctx, bridge::Array range, bridge::Lambda lambda, bridge::Value value)
     {
         if(!ref().db) return DBException::throw_(ctx, DBException::TRANSACTION);
         if(range.size() != 2) return JS_ThrowTypeError(ctx, "Expecting array of size 2");
@@ -284,8 +317,8 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
                     break;
                 bridge::Strong<void> jk{ctx, NOTOJS_VERSION_NS::db::get(ctx, k), false};
                 bridge::Strong<void> jv{ctx, NOTOJS_VERSION_NS::db::get(ctx, v), false};
-                if(auto r = lambda(std::array<JSValue, 2>{jk, jv});
-                    bridge::Error::check(ctx, +r) || (bridge::Boolean::check(ctx, +r) && !bridge::Boolean(ctx, r)))
+                if(auto r = lambda(value, std::array<JSValue, 3>{jv, jk, self});
+                    bridge::Error::check(ctx, +r))
                         return r.release();
                 else ret.append(r.release());
             } while(cr.get(k, v, MDB_NEXT));
@@ -298,10 +331,12 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
     using map = bridge::Function
     <
         &Handle::map_0,
-        &Handle::map_1
+        &Handle::map_1,
+        &Handle::map_2,
+        &Handle::map_3
     >;
 
-    JSValue reduce_0(JSContext *ctx, bridge::Lambda lambda, bridge::Value acc)
+    JSValue reduce_0(JSValue self, JSContext *ctx, bridge::Lambda lambda, bridge::Value acc)
     {
         if(!ref().db) return DBException::throw_(ctx, DBException::TRANSACTION);
         try {
@@ -311,8 +346,8 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
             if(cr.get(k, v, MDB_FIRST)) do {
                 bridge::Strong<void> jk{ctx, NOTOJS_VERSION_NS::db::get(ctx, k), false};
                 bridge::Strong<void> jv{ctx, NOTOJS_VERSION_NS::db::get(ctx, v), false};
-                if(auto r = lambda(std::array<JSValue, 3>{ret, jk, jv});
-                    bridge::Error::check(ctx, +r) || (bridge::Boolean::check(ctx, +r) && !bridge::Boolean(ctx, r)))
+                if(auto r = lambda(std::array<JSValue, 4>{ret, jv, jk, self});
+                    bridge::Error::check(ctx, +r))
                         return r.release();
                 else JS_FreeValue(ctx, ret.swap(r.release()));
             } while(cr.get(k, v, MDB_NEXT));
@@ -322,7 +357,7 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
         }
     }
 
-    JSValue reduce_1(JSContext *ctx, bridge::Array range, bridge::Lambda lambda, bridge::Value acc)
+    JSValue reduce_1(JSValue self, JSContext *ctx, bridge::Array range, bridge::Lambda lambda, bridge::Value acc)
     {
         if(!ref().db) return DBException::throw_(ctx, DBException::TRANSACTION);
         if(range.size() != 2) return JS_ThrowTypeError(ctx, "Expecting array of size 2");
@@ -343,8 +378,8 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
                     break;
                 bridge::Strong<void> jk{ctx, NOTOJS_VERSION_NS::db::get(ctx, k), false};
                 bridge::Strong<void> jv{ctx, NOTOJS_VERSION_NS::db::get(ctx, v), false};
-                if(auto r = lambda(std::array<JSValue, 3>{ret, jk, jv});
-                    bridge::Error::check(ctx, +r) || (bridge::Boolean::check(ctx, +r) && !bridge::Boolean(ctx, r)))
+                if(auto r = lambda(std::array<JSValue, 4>{ret, jv, jk, self});
+                    bridge::Error::check(ctx, +r))
                         return r.release();
                 else JS_FreeValue(ctx, ret.swap(r.release()));
             } while(cr.get(k, v, MDB_NEXT));
@@ -366,21 +401,68 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
         return notojs::mkstat(ctx, ref().db->stat(*ref().tx));
     }
 
-    JSValue sym(JSContext *ctx) const
+    JSValue size(JSContext *ctx) const
     {
         if(!ref().db) return DBException::throw_(ctx, DBException::TRANSACTION);
-        bridge::Strong<bridge::Array> arr{ctx, bridge::Array{ctx}};
+        try {
+            return bridge::Number(ctx, static_cast<std::uint64_t>(ref().db->stat(*ref().tx).ms_entries));
+        } catch(std::runtime_error const &e) {
+            return DBException::throw_(ctx, e);
+        }
+    }
 
-        lmdb::val k, v;
-        auto cr = lmdb::cursor::open(*ref().tx, *ref().db);
-        if(cr.get(k, v, MDB_FIRST)) do {
-            bridge::Array item{ctx};
-            item.set(0, NOTOJS_VERSION_NS::db::get(ctx, k));
-            item.set(1, NOTOJS_VERSION_NS::db::get(ctx, v));
-            arr.append(item);
-        } while(cr.get(k, v, MDB_NEXT));
+    enum class View { Keys, Values, Entries };
+
+    template<View view>
+    JSValue view_(JSContext *ctx, bridge::Array *range)
+    {
+        if(!ref().db) return DBException::throw_(ctx, DBException::TRANSACTION);
+        NOTOJS_VERSION_NS::db::Allocator ba, ea;
+        lmdb::val k{NULL, 0}, e{NULL, 0}, v;
+        if(range)
+        {
+            if(range->size() != 2) return JS_ThrowTypeError(ctx, "Expecting array of size 2");
+            if(auto err = range_(ctx, *range, k, ba, e, ea)) return *err;
+        }
+
+        bridge::Strong<bridge::Array> arr{ctx, bridge::Array{ctx}};
+        try {
+            auto cr = lmdb::cursor::open(*ref().tx, *ref().db);
+            if(cr.get(k, v, k.data() ? MDB_SET_RANGE : MDB_FIRST)) do {
+                if(e.data() && mdb_cmp(*ref().tx, *ref().db, k, e) > 0) break;
+                JSValue item;
+                if constexpr (view == View::Entries) {
+                    bridge::Strong<bridge::Array> pair{ctx, bridge::Array{ctx}};
+                    JSValue key = NOTOJS_VERSION_NS::db::get(ctx, k);
+                    if(JS_IsException(key) || !pair.append(key)) return JS_EXCEPTION;
+                    JSValue value = NOTOJS_VERSION_NS::db::get(ctx, v);
+                    if(JS_IsException(value) || !pair.append(value)) return JS_EXCEPTION;
+                    item = pair.release();
+                } else {
+                    item = NOTOJS_VERSION_NS::db::get(ctx, view == View::Keys ? k : v);
+                }
+                if(JS_IsException(item) || !arr.append(item)) return JS_EXCEPTION;
+            } while(cr.get(k, v, MDB_NEXT));
+        } catch(std::runtime_error const &err) {
+            return DBException::throw_(ctx, err);
+        }
         return bridge::Strong<bridge::Lambda>{ctx, JS_GetPropertyStr(ctx, arr, "values")}(arr).release();
     }
+
+    template<View view>
+    JSValue iter_0(JSContext *ctx)
+    {
+        return view_<view>(ctx, nullptr);
+    }
+
+    template<View view>
+    JSValue iter_1(JSContext *ctx, bridge::Array range)
+    {
+        return view_<view>(ctx, &range);
+    }
+
+    template<View view>
+    using iter = bridge::Function<&Handle::iter_0<view>, &Handle::iter_1<view>>;
 
     struct I : Base::I<I, NOTOJS_VERSION_NS::db::Handle>
     {
@@ -397,15 +479,20 @@ struct Handle : bridge::Interface<Handle, NOTOJS_VERSION_NS::db::Handle::type>
 };
 
 JSCFunctionListEntry const Handle::funcs[] = {
+    JS_CGETSET_DEF("size", &bridge::Getter<&Handle::size>, NULL),
     JS_CGETSET_DEF("stat", &bridge::Getter<&Handle::stat>, NULL),
-    JS_CFUNC_DEF("each", 1, &Handle::each::invoke),
+    JS_CFUNC_DEF("forEach", 1, &Handle::each::invoke),
     JS_CFUNC_DEF("get", 1, &Handle::get::invoke),
-    JS_CFUNC_DEF("del", 1, &Handle::del::invoke),
+    JS_CFUNC_DEF("clear", 0, &bridge::Function<&Handle::clear>::invoke),
+    JS_CFUNC_DEF("delete", 1, &Handle::del::invoke),
     JS_CFUNC_DEF("has", 1, &Handle::has::invoke),
-    JS_CFUNC_DEF("map", 2, &Handle::map::invoke),
+    JS_CFUNC_DEF("map", 1, &Handle::map::invoke),
     JS_CFUNC_DEF("reduce", 2, &Handle::reduce::invoke),
     JS_CFUNC_DEF("set", 2, &Handle::set::invoke),
-    JS_CFUNC_DEF("[Symbol.iterator]", 0, &bridge::Function<&Handle::sym>::invoke),
+    JS_CFUNC_DEF("keys", 0, &Handle::iter<Handle::View::Keys>::invoke),
+    JS_CFUNC_DEF("values", 0, &Handle::iter<Handle::View::Values>::invoke),
+    JS_CFUNC_DEF("entries", 0, &Handle::iter<Handle::View::Entries>::invoke),
+    JS_CFUNC_DEF("[Symbol.iterator]", 0, &bridge::Function<&Handle::iter_0<Handle::View::Entries>>::invoke),
 };
 
 struct Database : bridge::Interface<Database, std::vector<std::string>>
