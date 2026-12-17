@@ -42,4 +42,23 @@ assert(() => 4 === v2.count('bar'));
     BOOST_TEST(get_error() == std::nullopt);
 }
 
+BOOST_AUTO_TEST_CASE(Receiver)
+{
+    eval(R"JS(
+import { assert, throws } from 'noto:assert';
+import { Vector, Derived } from 'mixin.so';
+
+const v = new Vector();
+const d = new Derived();
+assert(() => v.push("base") === v);
+assert(() => v.push.call(d, "derived") === d);
+assert(() => v.last === "base");
+assert(() => d.first === "derived");
+assert(throws(() => v.push.call({}, "invalid"), TypeError));
+assert(throws(() => d.push(), TypeError));
+    )JS");
+
+    BOOST_TEST(get_error() == std::nullopt);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

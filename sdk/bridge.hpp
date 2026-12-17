@@ -624,6 +624,33 @@ struct function<f> : std::bool_constant<has_constructor<O>::value>
     }
 };
 
+template<typename O, typename ...Args, JSValue(*f)(O &, JSValue, JSContext *, Args...)>
+struct function<f> : std::bool_constant<has_constructor<O>::value>
+{
+    static constexpr int arity = function_args<Args...>::arity;
+
+    BOOST_FORCEINLINE static bool check(JSContext *ctx, JSValue self, int argc, JSValue *argv)
+    {
+        JSClassID const cid = JS_GetClassID(self);
+        return (O::cid == cid || O::upcast().find(cid) != std::end(O::upcast()))
+            && function_args<Args...>::check(ctx, argc, argv);
+    }
+
+    inline static JSValue invoke(JSContext *ctx, JSValue self, int argc, JSValue *argv)
+    {
+        if(JSClassID const cid = JS_GetClassID(self); O::cid == cid)
+        {
+            O &value = *reinterpret_cast<O*>(JS_GetOpaque(self, cid));
+            return function_args<Args...>::template invoke<f>(ctx, argc, argv, value, self, ctx);
+        }
+        else
+        {
+            O value = O::upcast().find(cid)->second(JS_GetOpaque(self, cid));
+            return function_args<Args...>::template invoke<f>(ctx, argc, argv, value, self, ctx);
+        }
+    }
+};
+
 template<typename O, typename ...Args, JSValue(O::*f)(JSContext *, Args...)>
 struct function<f> : std::true_type
 {

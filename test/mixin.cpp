@@ -36,6 +36,12 @@ struct Mixin
         return JS_UNDEFINED;
     }
 
+    static JSValue push(Vector &v, JSValue self, JSContext *ctx, bridge::String value)
+    {
+        v.ref().push_back(value);
+        return JS_DupValue(ctx, self);
+    }
+
     static JSValue count(Derived const &v, JSContext *ctx, bridge::String value)
     {
         std::uint64_t n{0};
@@ -94,6 +100,7 @@ JSCFunctionListEntry const Vector::funcs[] = {
     JS_CGETSET_DEF("first", &bridge::Getter<&Mixin::get_first>, &Mixin::set_first::invoke),
     JS_CGETSET_DEF("last", &bridge::Getter<&Mixin::get_last>, &Mixin::set_last::invoke),
     JS_CFUNC_DEF("append", 1, &bridge::Function<&Mixin::append>::invoke),
+    JS_CFUNC_DEF("push", 1, &bridge::Function<&Mixin::push>::invoke),
     JS_CFUNC_DEF("count", 1, &bridge::Function<&Mixin::count>::invoke),
     JS_CFUNC_DEF("size", 1, &bridge::Function<&Mixin::size>::invoke),
 };
