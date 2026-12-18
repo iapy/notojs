@@ -8,9 +8,11 @@
 #include <nanodi.hpp>
 
 #include <unordered_set>
+#include <shared_mutex>
 #include <filesystem>
 #include <optional>
 #include <fstream>
+#include <map>
 
 struct MDB_env;
 
@@ -27,6 +29,7 @@ class Folder : public Requires<Plugin>
     friend class Engine;
     friend class Plugin;
     friend class DB;
+    friend class TX;
 
 public:
     ~Folder();
@@ -79,11 +82,15 @@ public:
 
 private:
     void init_db();
-    MDB_env *env_{nullptr};
     std::size_t size{10485760};
     std::filesystem::path path;
     static std::string const http;
     static std::string const pkgs;
+
+private:
+    MDB_env *env_{nullptr};
+    std::shared_mutex txm_;
+    std::map<std::string, unsigned int, std::less<>> dbs_;
 };
 
 } // namespace notojs

@@ -100,7 +100,11 @@ bool Main::init_test()
     return true;
 }
 
+int kernel(char const *);
+
 int main(int argc, char **argv)
 {
+    if(argc == 3 && std::string_view(argv[1]) == "--kernel")
+        return kernel(argv[2]);
     return container.main<Main>(argc, argv);
 }

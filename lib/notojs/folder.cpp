@@ -17,7 +17,7 @@
 #include <rapidjson/encodedstream.h>
 #include <rapidjson/memorystream.h>
 
-#include <lmdbxx/lmdb++.h>
+#include <notodb.hpp>
 #include <atomic>
 #include <regex>
 #include <map>
@@ -345,6 +345,7 @@ std::string const Folder::pkgs{"sys:packages"};
 Folder::~Folder()
 {
     try {
+        std::unique_lock lock(txm_);
         lmdb::env_close(env_);
     } catch(...) {}
 }
@@ -360,15 +361,16 @@ void Folder::init_db()
 
     auto const dp = db.u8string();
     lmdb::env_create(&env_);
+    mdb_env_set_userctx(env_, this);
     lmdb::env_set_max_dbs(env_, 128);
     lmdb::env_set_mapsize(env_, size);
     lmdb::env_open(env_, dp.c_str(), 0, 0666);
     mdb_reader_check(env_, NULL);
 
     try {
-        auto tx = lmdb::txn::begin(env_);
-        lmdb::dbi::open(tx, pkgs.c_str(), MDB_CREATE);
-        lmdb::dbi::open(tx, http.c_str(), MDB_CREATE);
+        TX tx(env_);
+        tx.open(pkgs.c_str(), MDB_CREATE);
+        tx.open(http.c_str(), MDB_CREATE);
         tx.commit();
     } catch(...) {}
 }
@@ -447,11 +449,11 @@ boost::beast::http::status Folder::list(std::string &json) const
 
     try {
         lmdb::val k, v, c;
-        auto tx = lmdb::txn::begin(env_, nullptr, MDB_RDONLY);
-        auto db = lmdb::dbi::open(tx, pkgs.c_str());
+        TX tx(env_, MDB_RDONLY);
+        auto db = tx.open(pkgs.c_str());
         std::optional<lmdb::dbi> ht;
         try {
-            ht = lmdb::dbi::open(tx, http.c_str());
+            ht = tx.open(http.c_str());
         } catch(...) {}
         auto cr = lmdb::cursor::open(tx, db);
         if(cr.get(k, v, MDB_FIRST)) do {
@@ -477,14 +479,14 @@ boost::beast::http::status Folder::list(std::string &json) const
     writer.startArray("databases");
     if(env_) try {
         lmdb::val k{"sys:storage:"}, v;
-        auto tx = lmdb::txn::begin(env_, nullptr, MDB_RDONLY);
-        auto db = lmdb::dbi::open(tx, nullptr);
+        TX tx(env_, MDB_RDONLY);
+        auto db = tx.open(nullptr);
         auto cr = lmdb::cursor::open(tx, db);
 
         if(cr.get(k, v, MDB_SET_RANGE)) do {
             writer.startObject();
             writer.string("name", k.data(), k.size());
-            auto dbx = lmdb::dbi::open(tx, k.data());
+            auto dbx = tx.open(std::string(k.data(), k.size()).c_str());
             writer.integer("size", dbx.stat(tx).ms_entries);
             writer.endObject();
         } while(cr.get(k, v, MDB_NEXT));
@@ -785,8 +787,8 @@ boost::beast::http::status Folder::get_packages(std::string &target) const
 {
     try {
         std::map<detail::Module::size_type, std::string> lines;
-        auto tx = lmdb::txn::begin(env_, nullptr, MDB_RDONLY);
-        auto db = lmdb::dbi::open(tx, pkgs.c_str());
+        TX tx(env_, MDB_RDONLY);
+        auto db = tx.open(pkgs.c_str());
         auto cr = lmdb::cursor::open(tx, db);
 
         lmdb::val k, v;
@@ -924,9 +926,9 @@ boost::beast::http::status Folder::set_packages(std::string &source) const
 
     lmdb::val k, v;
     try {
-        auto tx = lmdb::txn::begin(env_);
-        auto db = lmdb::dbi::open(tx, pkgs.c_str(), MDB_CREATE);
-        auto ht = lmdb::dbi::open(tx, http.c_str(), MDB_CREATE);
+        TX tx(env_);
+        auto db = tx.open(pkgs.c_str(), MDB_CREATE);
+        auto ht = tx.open(http.c_str(), MDB_CREATE);
 
         auto cr = lmdb::cursor::open(tx, ht);
         if(cr.get(k, v, MDB_FIRST)) do {

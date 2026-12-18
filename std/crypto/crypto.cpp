@@ -392,8 +392,8 @@ struct Storage : bridge::Interface<Storage, std::string>
     JSValue clear(JSContext *ctx)
     {
         try {
-            auto [tx, db] =  notojs::DB{ctx}.open(notojs::DB::Access::RW, notojs::DB::VAR, std::string_view{ref().c_str(), ref().size()});
-            db.drop(tx, true);
+            auto [tx, db] = notojs::DB{ctx}.open(notojs::DB::Access::RW, notojs::DB::VAR, std::string_view{ref().c_str(), ref().size()}, true);
+            tx.drop(db);
             return tx.commit(), JS_UNDEFINED;
         } catch(std::runtime_error const &e) {
             return JS_ThrowInternalError(ctx, "std::runtime_error [%s]", e.what());

@@ -31,6 +31,7 @@ file(GLOB SRC
     test_intern.cpp
     test_jsdict.cpp
     test_layout.cpp
+    test_lmdb.cpp
     test_method.cpp
     test_mixin.cpp
     test_noto.cpp

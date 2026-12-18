@@ -10,6 +10,7 @@
 #include <notodb.hpp>
 
 #include <array>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <tuple>
@@ -214,150 +215,135 @@ DB::Data DB::data(
     }
 }
 
-std::pair<lmdb::txn, lmdb::dbi> DB::open(Access a, DB::Namespace ns, std::string_view const &n) const
+namespace {
+struct CacheMiss {};
+Folder &owner(MDB_env *env)
 {
-    std::string name;
-    switch(ns)
-    {
-        case SYS: name.append("sys:"); break;
-        case USR: name.append("usr:"); break;
-        case VAR: name.append("var:"); break;
-    }
-    name.append(n);
-    switch(a)
-    {
-    case RO:
-        {
-            auto tx = lmdb::txn::begin(env);
-            auto db = lmdb::dbi::open(tx, nullptr);
-
-            lmdb::val k{name}, v;
-            if(!db.get(tx, k, v))
-            {
-                std::ignore = lmdb::dbi::open(tx, name.c_str(), MDB_CREATE);
-                tx.commit();
-            }
-            else
-            {
-                tx.abort();
-            }
-
-            tx = lmdb::txn::begin(env, nullptr, MDB_RDONLY);
-            db = lmdb::dbi::open(tx, name.c_str());
-            return {std::move(tx), std::move(db)};
-        }
-        break;
-    case RT:
-        {
-            auto tx = lmdb::txn::begin(env, nullptr, MDB_RDONLY);
-            auto db = lmdb::dbi::open(tx, name.c_str());
-            return {std::move(tx), std::move(db)};
-        }
-        break;
-    case RW:
-        {
-            auto tx = lmdb::txn::begin(env);
-            auto db = lmdb::dbi::open(tx, name.c_str(), MDB_CREATE);
-            return {std::move(tx), std::move(db)};
-        }
-        break;
-    case WT:
-        {
-            auto tx = lmdb::txn::begin(env);
-            auto db = lmdb::dbi::open(tx, name.c_str());
-            return {std::move(tx), std::move(db)};
-        }
-        break;
-    }
-    throw;
+    auto folder = static_cast<Folder *>(mdb_env_get_userctx(env));
+    if(!folder) throw std::runtime_error("Missing LMDB environment owner");
+    return *folder;
 }
 
-std::pair<lmdb::txn, std::vector<lmdb::dbi>> DB::open(Access a, DB::Namespace ns, std::vector<std::string> const &names) const
-{
-    std::string name;
-    switch(ns)
-    {
-        case SYS: name.append("sys:"); break;
-        case USR: name.append("usr:"); break;
-        case VAR: name.append("var:"); break;
-    }
-    switch(a)
-    {
-    case RO:
-        {
-            auto tx = lmdb::txn::begin(env);
-            auto db = lmdb::dbi::open(tx, nullptr);
-
-            bool commit{false};
-            for(auto const &n : names)
-            {
-                name.replace(4, name.size() - 4, n);
-                lmdb::val k{name}, v;
-                if(!db.get(tx, k, v))
-                {
-                    std::ignore = lmdb::dbi::open(tx, name.c_str(), MDB_CREATE);
-                    commit = true;
-                }
-            }
-            if(commit) tx.commit();
-            else tx.abort();
-
-            tx = lmdb::txn::begin(env, nullptr, MDB_RDONLY);
-
-            std::vector<lmdb::dbi> dbs;
-            std::transform(std::begin(names), std::end(names), std::back_inserter(dbs), [&tx, &name](auto const &n) {
-                name.replace(4, name.size() - 4, n);
-                return lmdb::dbi::open(tx, name.c_str());
-            });
-            return {std::move(tx), std::move(dbs)};
-        }
-        break;
-    case RT:
-        {
-            auto tx = lmdb::txn::begin(env, nullptr, MDB_RDONLY);
-
-            std::vector<lmdb::dbi> dbs;
-            std::transform(std::begin(names), std::end(names), std::back_inserter(dbs), [&tx, &name](auto const &n) {
-                name.replace(4, name.size() - 4, n);
-                return lmdb::dbi::open(tx, name.c_str());
-            });
-            return {std::move(tx), std::move(dbs)};
-        }
-        break;
-    case RW:
-        {
-            auto tx = lmdb::txn::begin(env);
-
-            std::vector<lmdb::dbi> dbs;
-            std::transform(std::begin(names), std::end(names), std::back_inserter(dbs), [&tx, &name](auto const &n) {
-                name.replace(4, name.size() - 4, n);
-                return lmdb::dbi::open(tx, name.c_str(), MDB_CREATE);
-            });
-            return {std::move(tx), std::move(dbs)};
-        }
-        break;
-    case WT:
-        {
-            auto tx = lmdb::txn::begin(env);
-
-            std::vector<lmdb::dbi> dbs;
-            std::transform(std::begin(names), std::end(names), std::back_inserter(dbs), [&tx, &name](auto const &n) {
-                name.replace(4, name.size() - 4, n);
-                return lmdb::dbi::open(tx, name.c_str());
-            });
-            return {std::move(tx), std::move(dbs)};
-        }
-        break;
-    }
-    throw;
+thread_local bool active = false;
 }
 
-std::pair<lmdb::txn, lmdb::dbi> DB::http(Access a) const
+TX::TX(MDB_env *env, unsigned flags, bool exclusive)
+: lmdb::txn(nullptr)
+{
+    if(active) throw std::runtime_error("Nested LMDB transaction");
+    auto &mutex = owner(env).txm_;
+    if(exclusive) lock.emplace<Unique>(mutex);
+    else lock.emplace<Shared>(mutex);
+    lmdb::txn_begin(env, nullptr, flags, &_handle);
+    active = true;
+}
+
+TX::~TX()
+{
+    if(_handle) abort();
+}
+
+lmdb::dbi TX::open(char const *name, unsigned flags)
+{
+    auto &cache = owner(env()).dbs_;
+    auto key = name ? name : "";
+    if(auto it = pending.find(key); it != pending.end()) return lmdb::dbi{it->second};
+    if(auto it = cache.find(key); it != cache.end())
+    {
+        if(!name) return lmdb::dbi{it->second};
+        auto main = open(nullptr);
+        lmdb::val k{name, std::strlen(name)}, v;
+        if(main.get(*this, k, v)) return lmdb::dbi{it->second};
+        if(!std::holds_alternative<Unique>(lock)) throw CacheMiss{};
+        mdb_dbi_close(env(), it->second);
+        cache.erase(it);
+    }
+    if(!std::holds_alternative<Unique>(lock)) throw CacheMiss{};
+    if(name) open(nullptr);
+    auto db = lmdb::dbi::open(*this, name, flags);
+    pending.emplace(key, db);
+    return db;
+}
+
+void TX::drop(lmdb::dbi &db)
+{
+    if(!std::holds_alternative<Unique>(lock)) throw std::runtime_error("Exclusive transaction required for drop");
+    MDB_dbi const handle = db;
+    db.drop(*this, true);
+    for(auto handles : {&pending, &owner(env()).dbs_})
+        for(auto it = handles->begin(); it != handles->end(); ++it)
+            if(it->second == handle) {
+                handles->erase(it);
+                return;
+            }
+}
+
+void TX::release() noexcept
+{
+    active = false;
+    lock.emplace<Shared>();
+}
+
+void TX::commit()
+{
+    auto &cache = owner(env()).dbs_;
+    try {
+        lmdb::txn_commit(std::exchange(_handle, nullptr));
+        if(!pending.empty()) cache.merge(pending);
+    } catch(...) {
+        release();
+        throw;
+    }
+    release();
+}
+
+void TX::abort() noexcept
+{
+    lmdb::txn::abort();
+    release();
+}
+
+std::pair<TX, lmdb::dbi> DB::open(Access a, Namespace ns, std::string_view const &n, bool exclusive) const
+{
+    auto [tx, dbs] = open(a, ns, std::vector<std::string>{std::string(n)}, exclusive);
+    return {std::move(tx), std::move(dbs.front())};
+}
+
+std::pair<TX, std::vector<lmdb::dbi>> DB::open(Access a, Namespace ns, std::vector<std::string> const &names, bool exclusive) const
+{
+    auto const prefix = ns == SYS ? "sys:" : ns == USR ? "usr:" : "var:";
+    bool const read = a == RO || a == RT;
+    bool warmup = false;
+    for(;;)
+    {
+        try {
+            TX tx(env, read ? MDB_RDONLY : 0, exclusive || warmup);
+            std::vector<lmdb::dbi> dbs;
+            dbs.reserve(names.size());
+            for(auto const &name : names)
+                dbs.push_back(tx.open((prefix + name).c_str(), a == RW ? MDB_CREATE : 0));
+            if(!read || !warmup) return {std::move(tx), std::move(dbs)};
+            tx.commit();
+            warmup = false;
+        } catch(CacheMiss const &) {
+            warmup = true;
+        } catch(lmdb::not_found_error const &) {
+            if(a != RO) throw;
+            TX tx(env);
+            for(auto const &name : names)
+                tx.open((prefix + name).c_str(), MDB_CREATE);
+            tx.commit();
+            warmup = false;
+        }
+    }
+}
+
+std::pair<TX, lmdb::dbi> DB::http(Access a) const
 {
     return open(a, SYS, Folder::http.substr(4));
 }
 
-std::pair<lmdb::txn, lmdb::dbi> DB::pkgs(Access a) const
+std::pair<TX, lmdb::dbi> DB::pkgs(Access a) const
 {
     return open(a, SYS, Folder::pkgs.substr(4));
 }
@@ -521,8 +507,8 @@ void NOTOJS_VERSION_NS::Storage::type::remove(JSContext *ctx, bridge::String &k)
 
 void NOTOJS_VERSION_NS::Storage::type::remove(JSContext *ctx) const
 {
-    auto [tx, db] = DB{ctx}.open(DB::RW, DB::SYS, name);
-    db.drop(tx, true);
+    auto [tx, db] = DB{ctx}.open(DB::RW, DB::SYS, name, true);
+    tx.drop(db);
     tx.commit();
 }
 

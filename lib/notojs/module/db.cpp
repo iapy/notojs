@@ -576,8 +576,8 @@ struct Database : bridge::Interface<Database, std::vector<std::string>>
     JSValue drop(JSContext *ctx)
     {
         try {
-            auto [tx, db] = DB(ctx).open(DB::RW, DB::USR, ref());
-            for(auto &d: db) d.drop(tx, true);
+            auto [tx, db] = DB(ctx).open(DB::RW, DB::USR, ref(), true);
+            for(auto &d: db) tx.drop(d);
             tx.commit();
             return JS_UNDEFINED;
         } catch(std::runtime_error const &e) {
@@ -723,8 +723,9 @@ struct System : bridge::Interface<System, std::pair<DB::Namespace, std::string>>
     JSValue drop(JSContext *ctx)
     {
         try {
-            auto [tx, db] = DB(ctx).open(DB::WT, ref().first, ref().second);
-            db.drop(tx, DB::VAR == ref().first);
+            auto [tx, db] = DB(ctx).open(DB::WT, ref().first, ref().second, true);
+            if(DB::VAR == ref().first) tx.drop(db);
+            else db.drop(tx, false);
             tx.commit();
             return JS_UNDEFINED;
         } catch(std::runtime_error const &e) {

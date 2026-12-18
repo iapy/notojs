@@ -17,7 +17,7 @@
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/algorithm/string.hpp>
 #include <boost/url/parse.hpp>
-#include <lmdbxx/lmdb++.h>
+#include <notodb.hpp>
 
 #include <rapidjson/document.h>
 #include <rapidjson/error/en.h>
@@ -426,15 +426,15 @@ bool Router::storage(std::shared_ptr<Handle> &&handle, std::string const &tail, 
 
                 lmdb::val k{prefix.data(), prefix.size()}, v;
 
-                auto tx = lmdb::txn::begin(get<Folder>().env(), nullptr, MDB_RDONLY);
-                auto db = lmdb::dbi::open(tx, nullptr);
+                TX tx(get<Folder>().env(), MDB_RDONLY);
+                auto db = tx.open(nullptr);
                 auto cr = lmdb::cursor::open(tx, db);
 
                 if(cr.get(k, v, MDB_SET_RANGE)) do {
                     if(k.size() < prefix.size() || std::memcmp(k.data(), prefix.data(), prefix.size()) != 0)
                         break;
 
-                    auto dbx = lmdb::dbi::open(tx, k.data());
+                    auto dbx = tx.open(std::string(k.data(), k.size()).c_str());
                     auto crx = lmdb::cursor::open(tx, dbx);
                     dump(crx, writer, &k);
                     crx.close();
@@ -475,8 +475,7 @@ bool Router::storage(std::shared_ptr<Handle> &&handle, std::string const &tail, 
                     Writer writer{handle->response.body()};
                     writer.start();
 
-                    auto tx = lmdb::txn::begin(get<Folder>().env(), nullptr, MDB_RDONLY);
-                    auto db = lmdb::dbi::open(tx, (std::string{prefix} + part[1]).c_str());
+                    auto [tx, db] = DB(get<Folder>().env()).open(DB::RT, DB::SYS, std::string{"storage:"} + part[1]);
                     auto cr = lmdb::cursor::open(tx, db);
                     dump(cr, writer, nullptr);
                     cr.close();
@@ -490,8 +489,7 @@ bool Router::storage(std::shared_ptr<Handle> &&handle, std::string const &tail, 
                         handle->response.set(boost::beast::http::field::content_type, "application/json");
                     }
                 } else {
-                    auto tx = lmdb::txn::begin(get<Folder>().env(), nullptr, MDB_RDONLY);
-                    auto db = lmdb::dbi::open(tx, (std::string{prefix} + part[0]).c_str());
+                    auto [tx, db] = DB(get<Folder>().env()).open(DB::RT, DB::SYS, std::string{"storage:"} + part[0]);
                     lmdb::val k{part[1].data(), part[1].size()};
                     if(lmdb::val v; db.get(tx, k, v))
                     {
@@ -559,8 +557,7 @@ bool Router::storage(std::shared_ptr<Handle> &&handle, std::string const &tail, 
                 lmdb::val lk{part[1].data(), part[1].size()};
                 lmdb::val lv{handle->parser.get().body().c_str(), handle->parser.get().body().size() + json};
 
-                auto tx = lmdb::txn::begin(get<Folder>().env());
-                auto db = lmdb::dbi::open(tx, (std::string{prefix} + part[0]).c_str());
+                auto [tx, db] = DB(get<Folder>().env()).open(DB::WT, DB::SYS, std::string{"storage:"} + part[0]);
                 db.put(tx, lk, lv);
                 tx.commit();
             } catch(...) {
@@ -576,16 +573,14 @@ bool Router::storage(std::shared_ptr<Handle> &&handle, std::string const &tail, 
             NOTOJS_LOG_THIS_THREAD
             auto const part = parse_kv(tail);
             if(part[0].empty() && !part[1].empty()) try {
-                auto tx = lmdb::txn::begin(get<Folder>().env());
-                auto db = lmdb::dbi::open(tx, (std::string{prefix} + part[1]).c_str());
-                db.drop(tx, true);
+                auto [tx, db] = DB(get<Folder>().env()).open(DB::WT, DB::SYS, std::string{"storage:"} + part[1], true);
+                tx.drop(db);
                 tx.commit();
             } catch(...) {
                 handle->response.result(boost::beast::http::status::internal_server_error);
             }
             else if(!part[1].empty()) try {
-                auto tx = lmdb::txn::begin(get<Folder>().env());
-                auto db = lmdb::dbi::open(tx, (std::string{prefix} + part[0]).c_str());
+                auto [tx, db] = DB(get<Folder>().env()).open(DB::WT, DB::SYS, std::string{"storage:"} + part[0]);
                 lmdb::val lk{part[1].data(), part[1].size()};
                 db.del(tx, lk);
                 tx.commit();

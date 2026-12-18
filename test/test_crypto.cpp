@@ -37,6 +37,28 @@ storage.clear();
     BOOST_TEST(get_error() == std::nullopt);
 }
 
+BOOST_AUTO_TEST_CASE(StorageClearAndReopen)
+{
+    eval(R"JS(
+import { assert } from 'noto:assert';
+import { Storage } from 'crypto.so';
+
+const first = new Storage('crypto-clear-first');
+const second = new Storage('crypto-clear-second');
+first.setItem('key', 'old');
+first.clear();
+second.setItem('key', 'other');
+assert(() => first.getItem('key') === null);
+first.setItem('key', 'new');
+assert(() => first.getItem('key') === 'new');
+assert(() => second.getItem('key') === 'other');
+first.clear();
+second.clear();
+    )JS");
+
+    BOOST_TEST(get_error() == std::nullopt);
+}
+
 BOOST_AUTO_TEST_CASE(SHA1)
 {
     eval(R"JS(
